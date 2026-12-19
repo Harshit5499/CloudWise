@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const navigation = [
   { name: 'Overview', icon: 'grid' },
@@ -10,36 +10,6 @@ const navigation = [
   { name: 'Elasticity Simulator', icon: 'activity' },
   { name: 'Saved Scenarios', icon: 'folder' },
   { name: 'How We Decide', icon: 'book' },
-];
-
-const scenarios = [
-  {
-    name: 'College ERP System',
-    type: 'PaaS',
-    deployment: 'Public Cloud',
-    cost: '₹4,320',
-    status: 'Recommended',
-  },
-  {
-    name: 'Food Delivery Platform',
-    type: 'IaaS',
-    deployment: 'Hybrid Cloud',
-    cost: '₹8,760',
-    status: 'Saved',
-  },
-  {
-    name: 'Student Management App',
-    type: 'SaaS',
-    deployment: 'Public Cloud',
-    cost: '₹2,250',
-    status: 'Saved',
-  },
-];
-
-const traffic = [
-  28, 22, 18, 15, 19, 30, 48, 67,
-  78, 86, 91, 83, 76, 82, 95, 100,
-  88, 79, 68, 58, 49, 43, 36, 30,
 ];
 
 function Icon({ name, size = 20 }) {
@@ -64,7 +34,6 @@ function Icon({ name, size = 20 }) {
         <rect x="14" y="14" width="7" height="7" rx="1.5" />
       </>
     ),
-
     sliders: (
       <>
         <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
@@ -72,64 +41,51 @@ function Icon({ name, size = 20 }) {
         <circle cx="9" cy="17" r="2" />
       </>
     ),
-
     chart: (
       <>
         <path d="M3 3v18h18" />
         <path d="m7 14 4-4 4 3 6-7" />
       </>
     ),
-
     activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
-
     folder: (
       <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     ),
-
     book: (
       <>
         <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z" />
         <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h7" />
       </>
     ),
-
     cloud: (
       <path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 8.5 4.5 4.5 0 0 0 7 18Z" />
     ),
-
     arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
-
     bell: (
       <>
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
         <path d="M10 21h4" />
       </>
     ),
-
     search: (
       <>
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-4-4" />
       </>
     ),
-
     plus: <path d="M12 5v14M5 12h14" />,
-
     check: <path d="m5 12 4 4L19 6" />,
-
     clock: (
       <>
         <circle cx="12" cy="12" r="9" />
         <path d="M12 7v5l3 2" />
       </>
     ),
-
     rupee: (
       <>
         <path d="M5 5h14M5 9h14M7 5c7 0 7 8 0 8h-2l10 8" />
       </>
     ),
-
     menu: (
       <>
         <path d="M4 6h16M4 12h16M4 18h16" />
@@ -147,7 +103,6 @@ function MetricCard({ icon, label, value, note, trend }) {
         <span className="metric-icon">
           <Icon name={icon} size={19} />
         </span>
-
         <span className="metric-trend">{trend}</span>
       </div>
 
@@ -158,9 +113,102 @@ function MetricCard({ icon, label, value, note, trend }) {
   );
 }
 
+function formatCurrency(value) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+
+  return new Date(value).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export default function HomePage() {
   const [active, setActive] = useState('Overview');
   const [notice, setNotice] = useState('');
+
+  const [scenarios, setScenarios] = useState([]);
+  const [latestWorkload, setLatestWorkload] = useState(null);
+  const [traffic, setTraffic] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      // Fetch actual saved scenarios from the database.
+      const response = await fetch('/api/estimate', {
+        cache: 'no-store',
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || 'Unable to load saved scenarios.'
+        );
+      }
+
+      const savedScenarios = Array.isArray(data.scenarios)
+        ? data.scenarios
+        : [];
+
+      setScenarios(savedScenarios);
+
+      // No saved scenarios: show a clean empty dashboard.
+      if (savedScenarios.length === 0) {
+        setLatestWorkload(null);
+        setTraffic([]);
+        return;
+      }
+
+      // Fetch the most recently saved scenario's full details.
+      const latestScenario = savedScenarios[0];
+
+      const detailResponse = await fetch(
+        `/api/estimate?id=${encodeURIComponent(latestScenario.id)}`,
+        { cache: 'no-store' }
+      );
+
+      const detailData = await detailResponse.json();
+
+      if (!detailResponse.ok || !detailData.success) {
+        throw new Error(
+          detailData.message || 'Unable to load the latest workload.'
+        );
+      }
+
+      setLatestWorkload(detailData.workload || null);
+
+      const savedTraffic = detailData.workload?.traffic;
+
+      setTraffic(
+        Array.isArray(savedTraffic) && savedTraffic.length === 24
+          ? savedTraffic
+          : []
+      );
+    } catch (err) {
+      console.error('Overview loading error:', err);
+      setError(err.message || 'Something went wrong.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   function selectPage(name) {
     if (name === 'Workload Analyzer') {
@@ -172,7 +220,7 @@ export default function HomePage() {
 
     if (name !== 'Overview') {
       setNotice(
-        `${name} will be built in the next development milestone.`
+        `${name} is available through the corresponding CloudWise workspace page.`
       );
     } else {
       setNotice('');
@@ -182,6 +230,27 @@ export default function HomePage() {
   function newWorkload() {
     window.location.href = '/analyzer';
   }
+
+  const lowestCost = scenarios.length
+    ? Math.min(
+        ...scenarios.map((scenario) =>
+          Number(scenario.recommendation?.estimated_monthly_total) || 0
+        )
+      )
+    : null;
+
+  const peakTraffic = traffic.length
+    ? Math.max(...traffic)
+    : 0;
+
+  const averageTraffic = traffic.length
+    ? (
+        traffic.reduce((sum, value) => sum + value, 0) /
+        traffic.length
+      ).toFixed(1)
+    : 0;
+
+  const recentScenarios = scenarios.slice(0, 3);
 
   return (
     <main className="app-shell">
@@ -209,7 +278,6 @@ export default function HomePage() {
               onClick={() => selectPage(item.name)}
             >
               <Icon name={item.icon} size={18} />
-
               <span>{item.name}</span>
 
               {item.name === 'Overview' && (
@@ -256,14 +324,11 @@ export default function HomePage() {
           <div className="top-actions">
             <button
               className="icon-button"
-              aria-label="Search"
-              onClick={() =>
-                setNotice(
-                  'Search will be available when scenarios are added.'
-                )
-              }
+              aria-label="Refresh dashboard"
+              onClick={loadDashboard}
+              title="Refresh dashboard"
             >
-              <Icon name="search" />
+              <Icon name="clock" />
             </button>
 
             <button
@@ -317,30 +382,47 @@ export default function HomePage() {
             </div>
           )}
 
+          {error && (
+            <div className="notice" role="alert">
+              <span>{error}</span>
+              <button onClick={loadDashboard}>
+                Retry
+              </button>
+            </div>
+          )}
+
           <div className="section-heading">
             <div>
               <h3>Platform overview</h3>
-              <p>Your cloud planning snapshot</p>
+              <p>Your live cloud planning snapshot</p>
             </div>
 
-            <span className="demo-tag">DEMO PREVIEW</span>
+            <span className="demo-tag">LIVE DATA</span>
           </div>
 
           <div className="metrics-grid">
             <MetricCard
               icon="folder"
               label="Saved scenarios"
-              value="03"
-              note="Sample scenarios"
-              trend="Workspace"
+              value={
+                loading ? '...' : String(scenarios.length).padStart(2, '0')
+              }
+              note="Stored in Neon database"
+              trend="Database"
             />
 
             <MetricCard
               icon="rupee"
               label="Lowest estimated cost"
-              value="₹2,250"
-              note="Illustrative monthly estimate"
-              trend="Demo"
+              value={
+                loading
+                  ? '...'
+                  : lowestCost === null
+                    ? '—'
+                    : formatCurrency(lowestCost)
+              }
+              note="Lowest option among saved workloads"
+              trend="Calculated"
             />
 
             <MetricCard
@@ -356,7 +438,7 @@ export default function HomePage() {
               label="Simulation window"
               value="24 hrs"
               note="Hourly traffic analysis"
-              trend="Ready"
+              trend="Available"
             />
           </div>
 
@@ -365,7 +447,11 @@ export default function HomePage() {
               <div className="panel-heading">
                 <div>
                   <h3>Workload traffic preview</h3>
-                  <p>Illustrative 24-hour request pattern</p>
+                  <p>
+                    {latestWorkload
+                      ? `Latest workload: ${latestWorkload.name}`
+                      : 'Traffic from your latest saved workload'}
+                  </p>
                 </div>
 
                 <span className="small-select">
@@ -375,12 +461,24 @@ export default function HomePage() {
 
               <div className="traffic-summary">
                 <div>
-                  <strong>100%</strong>
-                  <span>Peak demand index</span>
+                  <strong>
+                    {loading
+                      ? '...'
+                      : traffic.length
+                        ? `${peakTraffic} RPS`
+                        : '—'}
+                  </strong>
+                  <span>Peak traffic</span>
                 </div>
 
                 <div>
-                  <strong>24</strong>
+                  <strong>
+                    {loading
+                      ? '...'
+                      : traffic.length
+                        ? traffic.length
+                        : '—'}
+                  </strong>
                   <span>Hourly data points</span>
                 </div>
 
@@ -390,38 +488,62 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="traffic-chart">
-                {traffic.map((value, index) => (
-                  <div className="bar-column" key={index}>
-                    <div className="bar-track">
-                      <div
-                        className={`traffic-bar ${
-                          value >= 85 ? 'peak' : ''
-                        }`}
-                        style={{ height: `${value}%` }}
-                      />
-                    </div>
+              {traffic.length === 24 ? (
+                <>
+                  <div className="traffic-chart">
+                    {traffic.map((value, index) => {
+                      const percentage =
+                        peakTraffic > 0
+                          ? (value / peakTraffic) * 100
+                          : 0;
 
-                    {index % 3 === 0 && (
-                      <span>
-                        {String(index).padStart(2, '0')}
-                      </span>
-                    )}
+                      return (
+                        <div className="bar-column" key={index}>
+                          <div className="bar-track">
+                            <div
+                              className={`traffic-bar ${
+                                value >= peakTraffic * 0.85
+                                  ? 'peak'
+                                  : ''
+                              }`}
+                              style={{
+                                height: `${percentage}%`,
+                              }}
+                              title={`${index}:00 - ${value} RPS`}
+                            />
+                          </div>
+
+                          {index % 3 === 0 && (
+                            <span>
+                              {String(index).padStart(2, '0')}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
-              </div>
 
-              <div className="chart-legend">
-                <span />
-                <p>Illustrative traffic intensity</p>
-              </div>
+                  <div className="chart-legend">
+                    <span />
+                    <p>
+                      Actual hourly traffic · Average {averageTraffic} RPS
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="empty-state">
+                  {loading
+                    ? 'Loading workload traffic...'
+                    : 'No traffic data available. Create and save a workload to see its 24-hour traffic preview.'}
+                </div>
+              )}
             </section>
 
             <section className="panel recommendation-panel">
               <div className="panel-heading">
                 <div>
                   <h3>Cloud decision guide</h3>
-                  <p>Compare the available models</p>
+                  <p>Available service models</p>
                 </div>
 
                 <span className="guide-icon">
@@ -466,9 +588,11 @@ export default function HomePage() {
 
               <button
                 className="text-button"
-                onClick={() => selectPage('How We Decide')}
+                onClick={() => {
+                  window.location.href = '/analyzer';
+                }}
               >
-                Explore decision rules
+                Explore workload analysis
                 <Icon name="arrow" size={16} />
               </button>
             </section>
@@ -478,14 +602,18 @@ export default function HomePage() {
             <div className="panel-heading">
               <div>
                 <h3>Recent scenarios</h3>
-                <p>Example workloads for your cloud planning</p>
+                <p>
+                  Your latest saved workloads from the database
+                </p>
               </div>
 
               <button
                 className="view-all"
-                onClick={() => selectPage('Saved Scenarios')}
+                onClick={() => {
+                  window.location.href = '/analyzer';
+                }}
               >
-                View all
+                View scenarios
                 <Icon name="arrow" size={15} />
               </button>
             </div>
@@ -498,56 +626,61 @@ export default function HomePage() {
                     <th>SERVICE MODEL</th>
                     <th>DEPLOYMENT</th>
                     <th>MONTHLY COST</th>
-                    <th>STATUS</th>
+                    <th>CREATED</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {scenarios.map((scenario) => (
-                    <tr key={scenario.name}>
-                      <td>
-                        <div className="scenario-name">
-                          <span className="scenario-file">
-                            <Icon name="folder" size={17} />
+                  {loading ? (
+                    <tr>
+                      <td colSpan="5">Loading saved scenarios...</td>
+                    </tr>
+                  ) : recentScenarios.length > 0 ? (
+                    recentScenarios.map((scenario) => (
+                      <tr key={scenario.id}>
+                        <td>
+                          <div className="scenario-name">
+                            <span className="scenario-file">
+                              <Icon name="folder" size={17} />
+                            </span>
+
+                            <strong>{scenario.name}</strong>
+                          </div>
+                        </td>
+
+                        <td>
+                          <span className="type-pill">
+                            {scenario.recommendation?.serviceModel || '—'}
                           </span>
+                        </td>
 
-                          <strong>{scenario.name}</strong>
-                        </div>
-                      </td>
+                        <td>
+                          {scenario.recommendation?.deploymentModel || '—'}
+                        </td>
 
-                      <td>
-                        <span className="type-pill">
-                          {scenario.type}
-                        </span>
-                      </td>
+                        <td className="cost-cell">
+                          {formatCurrency(
+                            scenario.recommendation?.estimated_monthly_total
+                          )}
+                        </td>
 
-                      <td>{scenario.deployment}</td>
-
-                      <td className="cost-cell">
-                        {scenario.cost}
-                      </td>
-
-                      <td>
-                        <span
-                          className={`status-pill ${
-                            scenario.status === 'Recommended'
-                              ? 'recommended'
-                              : ''
-                          }`}
-                        >
-                          <span />
-                          {scenario.status}
-                        </span>
+                        <td>{formatDate(scenario.createdAt)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="5">
+                        No saved scenarios yet. Create your first workload
+                        using the Workload Analyzer.
                       </td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
 
             <p className="demo-footnote">
-              These are illustrative examples only. They are not saved
-              in your database yet.
+              Data is retrieved from your CloudWise Neon PostgreSQL database.
             </p>
           </section>
 
