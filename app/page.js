@@ -211,21 +211,21 @@ export default function HomePage() {
   }, [loadDashboard]);
 
   function selectPage(name) {
-    if (name === 'Workload Analyzer') {
-      window.location.href = '/analyzer';
-      return;
-    }
+  const routes = {
+    "Overview": "/",
+    "Workload Analyzer": "/analyzer",
+    "Cost Comparison": "/cost-comparison",
+    "Elasticity Simulator": "/elasticity",
+    "Saved Scenarios": "/saved-scenarios",
+    "How We Decide": "/how-we-decide",
+  };
 
-    setActive(name);
+  const route = routes[name];
 
-    if (name !== 'Overview') {
-      setNotice(
-        `${name} is available through the corresponding CloudWise workspace page.`
-      );
-    } else {
-      setNotice('');
-    }
+  if (route) {
+    window.location.href = route;
   }
+}
 
   function newWorkload() {
     window.location.href = '/analyzer';
