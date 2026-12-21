@@ -8,13 +8,10 @@ export async function GET() {
     "local";
 
   return NextResponse.json({
-    status: "healthy",
-    project: "CloudWise",
+    project: "Problem-2:CloudWise",
     name:"Harshit Sahu",
     rollno:"2500320100545",
-    commit: commit,
-    shortCommit:
+    Commit:
       commit === "local" ? "local" : commit.substring(0, 7),
-    environment: process.env.VERCEL_ENV || "development",
   });
 }
